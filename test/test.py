@@ -1,75 +1,81 @@
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, Timer
+from cocotb.triggers import RisingEdge, FallingEdge, Timer
 
 
 @cocotb.test()
-async def test_load_counter(dut):
+async def test_loadable_counter(dut):
 
-    clock = Clock(dut.clk, 10, unit="us")
-    cocotb.start_soon(clock.start())
-
+    # Initialize all inputs before starting the clock
     dut.ena.value = 1
+    dut.rst_n.value = 0
     dut.ui_in.value = 0
     dut.uio_in.value = 0
-    dut.rst_n.value = 0
 
-    # Synchronous reset
+    # Start clock
+    cocotb.start_soon(
+        Clock(dut.clk, 10, unit="us").start()
+    )
+
+    # Test 1: Synchronous active-low reset
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 0
 
+    assert int(dut.uo_out.value) == 0, \
+        "Counter reset failed"
+
+    # Test 2: Parallel load value 25
+    await FallingEdge(dut.clk)
     dut.rst_n.value = 1
-
-    # Load value 25
     dut.ui_in.value = 25
     dut.uio_in.value = 1
 
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 25
 
-    # Increment
-    dut.uio_in.value = 0
+    assert int(dut.uo_out.value) == 25, \
+        "Parallel load failed"
 
-    await RisingEdge(dut.clk)
-    await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 26
-
-    await RisingEdge(dut.clk)
-    await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 27
-
-
-@cocotb.test()
-async def test_counter_overflow(dut):
-
-    clock = Clock(dut.clk, 10, unit="us")
-    cocotb.start_soon(clock.start())
-
-    dut.ena.value = 1
-    dut.rst_n.value = 0
-    dut.ui_in.value = 0
+    # Test 3: Counter increment
+    await FallingEdge(dut.clk)
     dut.uio_in.value = 0
 
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
 
-    dut.rst_n.value = 1
+    assert int(dut.uo_out.value) == 26, \
+        "First increment failed"
 
-    # Load maximum value
+    await FallingEdge(dut.clk)
+
+    await RisingEdge(dut.clk)
+    await Timer(1, unit="ns")
+
+    assert int(dut.uo_out.value) == 27, \
+        "Second increment failed"
+
+    # Test 4: Load maximum value 255
+    await FallingEdge(dut.clk)
     dut.ui_in.value = 255
     dut.uio_in.value = 1
 
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 255
 
-    # Overflow from 255 to 0
+    assert int(dut.uo_out.value) == 255, \
+        "Loading maximum value failed"
+
+    # Test 5: Overflow from 255 to 0
+    await FallingEdge(dut.clk)
     dut.uio_in.value = 0
 
     await RisingEdge(dut.clk)
     await Timer(1, unit="ns")
-    assert int(dut.uo_out.value) == 0
+
+    assert int(dut.uo_out.value) == 0, \
+        "Counter overflow failed"
+
+    dut._log.info("All loadable counter tests passed!")
+
 
